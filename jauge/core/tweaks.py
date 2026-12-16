@@ -467,6 +467,8 @@ class VirtualMachinePlatform(Tweak):
     feature = "VirtualMachinePlatform"
 
     def check(self, S):
+        if not S.is_admin():                       # DISM ne répond pas sans droits administrateur
+            return "Il faut lancer Jauge en administrateur pour lire ce réglage."
         if S.feature_state(self.feature) is None:
             return "Cette fonctionnalité n'existe pas sur ce PC."
         return None

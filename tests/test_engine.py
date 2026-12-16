@@ -170,3 +170,9 @@ def test_devmode_size():
         assert ctypes.sizeof(winsys.GUID) == 16
         g = winsys.GUID.of(tweaks.OVERLAY_BEST)
         assert g.text() == tweaks.OVERLAY_BEST
+
+
+def test_vmp_without_admin_says_so(tmp_path):
+    S, e = make(tmp_path, admin=False)
+    st = e.status(T["vmp"])
+    assert not st["ok"] and "administrateur" in st["reason"]

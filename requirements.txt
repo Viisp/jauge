@@ -1,0 +1,3 @@
+PySide6-Essentials
+# développement : icône (assets/build_icon.py), tests et installateur
+# pillow numpy scipy pytest pyinstaller

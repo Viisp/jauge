@@ -344,6 +344,11 @@ def startup_file(hive, name):
     return str(Path(base) / "Microsoft\\Windows\\Start Menu\\Programs\\Startup" / name)
 
 
+def file_exists(path):
+    """lexists : les raccourcis du Microsoft Store (WindowsApps) existent mais ne s'ouvrent pas comme un fichier."""
+    return os.path.lexists(path)
+
+
 def file_description(path):
     """Nom lisible d'un programme (« Description du fichier » dans ses propriétés), ou ''."""
     try:

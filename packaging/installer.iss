@@ -2,7 +2,7 @@
 ; Compiler :  ISCC.exe packaging\installer.iss   (après PyInstaller)
 
 #define AppName "Jauge"
-#define AppVersion "1.3.0"
+#define AppVersion "1.3.1"
 #define AppExe "Jauge.exe"
 #define AppId "Viisp.Jauge"
 

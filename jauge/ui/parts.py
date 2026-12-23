@@ -3,7 +3,7 @@ import re
 import threading
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import (QEasingCurve, QObject, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal)
+from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal)
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -507,7 +507,11 @@ class Notice(QFrame):
         self.text.setMinimumWidth(min(380, self.text.fontMetrics().horizontalAdvance(text) + 4))
         self.adjustSize()
         p = self.parentWidget()
-        self.move(p.width() - self.width() - 20, p.height() - self.height() - 20)
+        right = p.width()
+        for panel in p.findChildren(DetailPanel):  # à gauche de la fiche : son bouton reste visible
+            if panel.isVisible():
+                right = panel.mapTo(p, QPoint(0, 0)).x()
+        self.move(right - self.width() - 20, p.height() - self.height() - 20)
         self.show()
         self.raise_()
         self.timer.start(ms)

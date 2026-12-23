@@ -3,6 +3,7 @@ import os
 import re
 import sys
 import time
+from pathlib import PureWindowsPath
 
 from PySide6.QtCore import QFileInfo, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
@@ -326,6 +327,7 @@ class ListPage(QWidget):
     def add_tweak(self, t):
         icon, name, _, _ = META[t.id]
         row = ItemRow(icon, name, t.impact, True, " ".join((t.name, t.short, *t.gains)), t)
+        row.toggle.wanted.connect(lambda _: row.select())          # la fiche suit l'interrupteur
         row.toggle.wanted.connect(lambda want, tw=t: self.ctl.request(tw, want))
         row.set_state("Lecture…")
         self.add_row(row, lambda animate=True: self.show_tweak(t, animate))
@@ -354,12 +356,14 @@ class ListPage(QWidget):
             return
         t = row.data
         if st.get("busy"):
+            if row.toggle.hasFocus():              # sinon Qt passe la sélection à une autre ligne
+                row.setFocus(Qt.OtherFocusReason)
             row.toggle.setEnabled(False)
             row.set_state("En cours…")
         elif "ok" in st:
-            row.toggle.setEnabled(st["ok"])
+            row.toggle.setEnabled(st["ok"] and not locked(t, st))
             row.toggle.show_state(st["on"])
-            row.setToolTip("" if st["ok"] else st["reason"])
+            row.setToolTip(st["reason"] if not st["ok"] else t.no_off if locked(t, st) else "")
             if not st["ok"]:
                 row.set_state("Indisponible")
             elif st["pending"]:
@@ -466,7 +470,7 @@ class GpuPage(ListPage):
             row.set_state(bar["value"], bar["state"] == "warn")
             self.add_row(row, lambda animate=True: self.panel.show_item(
                 "bars", "Resizable BAR", bar["text"], [kv("État", bar["value"]), kv("Où", "Dans le BIOS du PC"),
-                                                      kv("Sources", ""), rich(link_html(hardware.SOURCES_BAR))],
+                                                      more_text((), hardware.SOURCES_BAR)],
                 hint="Jauge vérifie seulement, il ne change rien.", animate=animate))
         if any(guides.GPU_GUIDES.get(v) for v in vendors + ["all"]):
             self.add_section("À régler toi-même", 4 if first else 16)
@@ -779,6 +783,12 @@ def exe_path(command):
     return m.group(1) if m else text
 
 
+def readable_name(name, path):
+    """« gg.metabot.desktop » -> « MetaBot » : nom du fichier quand celui du registre est un identifiant technique."""
+    stem = PureWindowsPath(path).stem
+    return stem if stem and re.fullmatch(r"[a-z]{2,}(\.[\w-]+){2,}", name) else name
+
+
 class StartupPage(QWidget):
     def __init__(self, ctl):
         super().__init__()
@@ -805,7 +815,8 @@ class StartupPage(QWidget):
             for e in items:
                 path = exe_path(e["command"]) or self.ctl.S.startup_file(e["hive"], e["value_name"])
                 e["path"] = path
-                e["title"] = self.ctl.S.file_description(path) or e["name"]
+                e["title"] = self.ctl.S.file_description(path) or readable_name(e["name"], path)
+                e["missing"] = bool(re.match(r"[A-Za-z]:\\.*\.exe$", path, re.I)) and not self.ctl.S.file_exists(path)
             return items
         self.ctl.run(work, self._fill)
 
@@ -814,18 +825,20 @@ class StartupPage(QWidget):
         if isinstance(items, Exception):
             self.head.desc_label.setText(f"Lecture impossible : {items}")
             return
-        on = sum(e["enabled"] for e in items)
+        gone = sum(e["missing"] for e in items)
+        on = sum(e["enabled"] and not e["missing"] for e in items)
         self.head.desc_label.setText("Aucun programme ne se lance avec Windows." if not on else
                                      f"{on} programme{'s se lancent' if on > 1 else ' se lance'} avec Windows, "
-                                     f"sur {len(items)}.")
-        for e in sorted(items, key=lambda x: (not x["enabled"], x["title"].lower())):
+                                     f"sur {len(items) - gone}."
+                                     + (f" {gone} introuvable{'s' if gone > 1 else ''}." if gone else ""))
+        for e in sorted(items, key=lambda x: (x["missing"], not x["enabled"], x["title"].lower())):
             tg = StateToggle()
             tg.set_checked(e["enabled"])
             tg.setAccessibleName(e["title"])
             if e["hive"] == "HKLM" and not self.ctl.S.is_admin():
                 tg.setEnabled(False)
             tg.wanted.connect(lambda want, en=e, t=tg: self._set(en, want, t))
-            icon = "app"
+            icon = "alert" if e["missing"] else "app"
             info = QFileInfo(e["path"])
             if info.exists():
                 pm = self.provider.icon(info).pixmap(20, 20)
@@ -833,7 +846,8 @@ class StartupPage(QWidget):
                     icon = QLabel()
                     icon.setPixmap(pm)
                     icon.setFixedSize(20, 20)
-            line = Line(e["title"], SOURCE.get(e["source"], e["source"]), tg, icon)
+            line = Line(e["title"], "Programme introuvable : sans doute désinstallé ou déplacé" if e["missing"]
+                        else SOURCE.get(e["source"], e["source"]), tg, icon)
             line.setToolTip(e["command"] or e["path"])
             self.box.addWidget(line)
 
@@ -933,6 +947,7 @@ class SettingsPage(QWidget):
         lay.addWidget(heading("Réglages"))
         lay.addSpacing(12)
         auto = Toggle(cfg["auto_update"])
+        auto.setAccessibleName("Mettre à jour automatiquement")
         auto.toggled.connect(lambda on: cfg.set("auto_update", on))
         lay.addWidget(Line("Mettre à jour automatiquement", "Sinon, Jauge demande avant d'installer une nouvelle version.",
                            auto))

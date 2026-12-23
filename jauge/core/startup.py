@@ -3,6 +3,7 @@
 Jauge ne supprime rien : il marque le programme « désactivé » dans la clé StartupApproved, exactement comme
 le Gestionnaire des tâches ou Paramètres > Applications > Démarrage. On peut le réactiver ici ou là-bas.
 """
+import re
 import struct
 import time
 
@@ -31,6 +32,12 @@ def enabled_from(raw):
         return True
 
 
+def is_program(command):
+    """Faux pour les données que certains logiciels rangent dans cette liste : rien, un nombre, un identifiant."""
+    text = str(command or "").strip()
+    return bool(text) and not (re.fullmatch(r"\{?[0-9a-fA-F-]+\}?", text) and re.search(r"\d", text))
+
+
 def _filetime_now():
     return struct.pack("<Q", int((time.time() + 11644473600) * 10_000_000)).hex()
 
@@ -41,7 +48,7 @@ def entries(S):
         if where.startswith("folder:"):
             names = {n: "" for n in S.startup_folder(where.split(":", 1)[1])}
         else:
-            names = {n: v[0] for n, v in S.reg_values(hive, where).items() if n}
+            names = {n: v[0] for n, v in S.reg_values(hive, where).items() if n and is_program(v[0])}
         for name, command in names.items():
             path = f"{APPROVED}\\{asub}"
             raw = S.reg_get(ahive, path, name)

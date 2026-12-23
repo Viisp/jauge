@@ -242,3 +242,10 @@ def test_nv_vsync_blocked_when_gsync_off(tmp_path):
     S.nv[T["nv_vsync"].VRR_MODE] = 0
     st = e.status(T["nv_vsync"])
     assert not st["ok"] and "G-SYNC" in st["reason"]
+
+
+def test_startup_ignores_stored_data():
+    for text in ("", None, "22", "6f9619ff-8b86-d011-b42d-00c04fc964ff", "{6F9619FF-8B86-D011-B42D-00C04FC964FF}"):
+        assert not startup.is_program(text)
+    for text in ("ctfmon", "ctfmon.exe", '"C:\\a b\\c.exe" -x', "%windir%\\x.exe"):
+        assert startup.is_program(text)

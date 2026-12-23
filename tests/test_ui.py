@@ -93,6 +93,8 @@ def test_texts():
     assert not locked(BY_ID["nv_low_latency"], {**ultra, "by_app": True})
     assert locked(BY_ID["power_mode"], {"on": True, "note": "Plan haute performance"})
     assert not locked(BY_ID["power_mode"], {"on": True, "note": ""})
+    assert pages.readable_name("gg.metabot.desktop", "C:\\MetaBot\\MetaBot.exe") == "MetaBot"
+    assert pages.readable_name("Fluent Search", "C:\\x\\y.exe") == "Fluent Search"
     now = datetime.now()
     assert human_date(now.strftime("%Y-%m-%d 20:31")) == "Aujourd'hui à 20:31"
     assert human_date((now - timedelta(days=1)).strftime("%Y-%m-%d 09:05")) == "Hier à 09:05"

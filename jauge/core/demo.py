@@ -27,7 +27,10 @@ class Demo:
         self.ignore = set()                 # écritures acceptées mais sans effet (tests de vérification)
         key = r"Software\Microsoft\Windows\CurrentVersion\Run"
         self.reg[("HKCU", key)] = {"Discord": ['"C:\\Discord\\Update.exe" --processStart Discord.exe', "sz"],
-                                   "Steam": ['"C:\\Steam\\steam.exe" -silent', "sz"]}
+                                   "Steam": ['"C:\\Steam\\steam.exe" -silent', "sz"],
+                                   "gg.metabot.desktop": ['"C:\\MetaBot\\MetaBot.exe" --hidden', "sz"],
+                                   "AF_counter_41": ["22", "sz"],
+                                   "AF_uuid_41": ["6f9619ff-8b86-d011-b42d-00c04fc964ff", "sz"]}
         self.reg[("HKLM", key)] = {"RtkAudUService": ['"C:\\Windows\\System32\\RtkAudUService64.exe" -background', "sz"]}
         self.reg[("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")] = {
             "Steam": ["030000000000000000000000", "binary"]}
@@ -119,6 +122,9 @@ class Demo:
 
     def startup_file(self, hive, name):
         return name
+
+    def file_exists(self, path):
+        return "metabot" not in path.lower()
 
     def file_description(self, path):
         return {"RtkAudUService64.exe": "Realtek HD Audio Universal Service",

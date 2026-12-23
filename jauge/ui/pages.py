@@ -3,6 +3,7 @@ import os
 import re
 import sys
 import time
+from html import escape
 from pathlib import PureWindowsPath
 
 from PySide6.QtCore import QFileInfo, QRectF, Qt, QTimer, Signal
@@ -363,7 +364,8 @@ class ListPage(QWidget):
         elif "ok" in st:
             row.toggle.setEnabled(st["ok"] and not locked(t, st))
             row.toggle.show_state(st["on"])
-            row.setToolTip(st["reason"] if not st["ok"] else t.no_off if locked(t, st) else "")
+            why = st["reason"] if not st["ok"] else t.no_off if locked(t, st) else ""
+            row.setToolTip(f"<qt>{escape(why)}</qt>" if why else "")      # <qt> : coupé en plusieurs lignes
             if not st["ok"]:
                 row.set_state("Indisponible")
             elif st["pending"]:
@@ -816,7 +818,10 @@ class StartupPage(QWidget):
                 path = exe_path(e["command"]) or self.ctl.S.startup_file(e["hive"], e["value_name"])
                 e["path"] = path
                 e["title"] = self.ctl.S.file_description(path) or readable_name(e["name"], path)
-                e["missing"] = bool(re.match(r"[A-Za-z]:\\.*\.exe$", path, re.I)) and not self.ctl.S.file_exists(path)
+                target = path
+                if path.lower().endswith(".lnk"):     # raccourci : c'est le programme visé qui compte
+                    target = QFileInfo(path).symLinkTarget().replace("/", "\\")
+                e["missing"] = bool(re.match(r"[A-Za-z]:\\.*\.exe$", target, re.I)) and not self.ctl.S.file_exists(target)
             return items
         self.ctl.run(work, self._fill)
 
@@ -848,7 +853,7 @@ class StartupPage(QWidget):
                     icon.setFixedSize(20, 20)
             line = Line(e["title"], "Programme introuvable : sans doute désinstallé ou déplacé" if e["missing"]
                         else SOURCE.get(e["source"], e["source"]), tg, icon)
-            line.setToolTip(e["command"] or e["path"])
+            line.setToolTip(f"<qt>{escape(e['command'] or e['path'])}</qt>")
             self.box.addWidget(line)
 
     def _set(self, entry, want, tg):
@@ -924,7 +929,7 @@ class NetworkPage(QWidget):
             else:
                 h = QHBoxLayout()
                 h.setSpacing(8)
-                h.addWidget(label(f"{r['avg']:.0f}", "big"))
+                h.addWidget(label(f"{r['avg']:.0f}" if r["avg"] >= 1 else "< 1", "big"))
                 u = label("ms", "faint")
                 u.setContentsMargins(0, 0, 0, 12)
                 h.addWidget(u, 0, Qt.AlignBottom)

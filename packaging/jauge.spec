@@ -7,6 +7,9 @@ from pathlib import Path
 ROOT = Path(SPECPATH).parent
 
 datas = [(str(ROOT / "assets" / "icon.ico"), "assets"), (str(ROOT / "assets" / "logo.png"), "assets")]
+# PresentMon (packaging/get_presentmon.ps1) : outil de mesure des FPS, avec sa licence
+for f in (ROOT / "presentmon").glob("*"):
+    datas.append((str(f), "presentmon"))
 hidden = ["PySide6.QtSvg", "PySide6.QtNetwork"]
 
 a = Analysis(

@@ -176,3 +176,22 @@ def test_vmp_without_admin_says_so(tmp_path):
     S, e = make(tmp_path, admin=False)
     st = e.status(T["vmp"])
     assert not st["ok"] and "administrateur" in st["reason"]
+
+
+def test_fps_analysis_and_compare(tmp_path):
+    from jauge.core import fps
+    p = tmp_path / "m.csv"
+    rows = ["Application,ProcessID,SwapChainAddress,MsBetweenPresents"]
+    rows += ["game.exe,1,0x1,10.0"] * 990 + ["game.exe,1,0x1,20.0"] * 10
+    rows += ["game.exe,1,0x2,NA"] + ["overlay.exe,2,0x9,5.0"] * 50
+    p.write_text("\n".join(rows))
+    r = fps.analyze(p)
+    assert r["frames"] == 1000
+    assert abs(r["avg"] - 1000 / 10.1) < 0.01
+    assert 50 < r["low1"] < 100 and abs(r["low01"] - 50) < 0.01
+    h = fps.History(tmp_path / "h.json")
+    a = h.add("game", r, ["mouse"])
+    b = h.add("game", {**r, "avg": r["avg"] * 1.1}, ["mouse", "windowed"])
+    assert h.previous(b) is a
+    c = fps.compare(a, b, {"windowed": "Fenêtre"})
+    assert abs(c["avg"] - 10) < 0.01 and c["turned_on"] == ["Fenêtre"] and c["turned_off"] == []

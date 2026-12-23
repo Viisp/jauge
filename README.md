@@ -7,6 +7,8 @@ documenté (Microsoft, NVIDIA, AMD, Blur Busters, tests indépendants), chacun r
   ce qu'il faut regarder en premier, point de restauration, « Tout remettre comme avant ».
 - **Optimisations** : 10 réglages réels. Chaque interrupteur affiche l'état relu dans Windows. Activer = compatibilité,
   lecture, photo de l'état d'avant, écriture, relecture. Désactiver = remise de la photo d'avant, puis relecture.
+- **Mesure** : FPS moyen, 1 % low et 0,1 % low d'un jeu avec PresentMon (Intel, MIT, livré avec Jauge),
+  comparaison avec la mesure précédente et liste des optimisations changées entre les deux.
 - **Carte graphique** : conseils NVIDIA / AMD à régler soi-même (pas d'API officielle pour une autre app).
 - **Démarrage** : programmes lancés avec Windows (même mécanisme que le Gestionnaire des tâches).
 - **Réseau** : mesure du ping vers la box et vers Internet ; aucun « tweak réseau » non prouvé.

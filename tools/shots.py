@@ -39,17 +39,24 @@ def go():
     win.show_page(1)
     card = win.optim.cards["hvci"]
     card._fold()
-    QTimer.singleShot(400, lambda: (shot("2-optimisations"), win.show_page(2), QTimer.singleShot(600, step3)))
+    QTimer.singleShot(400, lambda: (shot("2-optimisations"), win.show_page(3), QTimer.singleShot(600, step3)))
 
 
 def step3():
     shot("3-carte-graphique")
-    win.show_page(3)
-    QTimer.singleShot(400, lambda: (shot("4-demarrage"), win.show_page(5), QTimer.singleShot(300, last)))
+    win.show_page(4)
+    QTimer.singleShot(400, lambda: (shot("4-demarrage"), win.show_page(6), QTimer.singleShot(300, last)))
 
 
 def last():
     shot("5-reglages")
+    win.show_page(2)
+    win.measure.length = 2
+    QTimer.singleShot(800, lambda: (win.measure.start(), QTimer.singleShot(6000, measured)))
+
+
+def measured():
+    shot("6-mesure")
     app.quit()
 
 

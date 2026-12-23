@@ -6,3 +6,4 @@ dist/
 build/
 installer/
 tools/probe-etat.json
+presentmon/

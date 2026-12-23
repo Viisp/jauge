@@ -8,6 +8,7 @@ $env:PIP_CACHE_DIR = "$cache\pip"; $env:PYINSTALLER_CONFIG_DIR = "$cache\pyinsta
 $env:TEMP = $env:TMP = "$cache\temp"
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
+& "$root\packaging\get_presentmon.ps1"
 Write-Host "1/2  PyInstaller..."
 & "$root\.venv\Scripts\pyinstaller.exe" "$root\packaging\jauge.spec" --noconfirm --distpath "$root\dist" --workpath "$root\build"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller a échoué" }

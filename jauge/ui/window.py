@@ -1,6 +1,7 @@
 """Fenêtre de Jauge : menu à gauche, tableau de bord, optimisations, carte graphique, démarrage, réseau, réglages."""
 import os
 import sys
+import time
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
@@ -8,13 +9,13 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, Q
                                QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..config import ASSETS, DATA_DIR
-from ..core import guides, network
+from ..core import fps, guides, network
 from ..core.tweaks import ALL, CATEGORIES
 from ..version import VERSION
 from . import icons
 from .parts import (ItemCard, Notice, Runner, StateToggle, TweakCard, chip, chips_for, link_html, section_title)
 from .theme import C
-from .widgets import Card, Row, Toggle, button, label
+from .widgets import Card, Row, Segmented, Select, Toggle, button, label
 
 IMPACT_ORDER = {"Élevé": 0, "Modéré": 1, "Variable": 2, "Faible": 3}
 
@@ -438,6 +439,179 @@ class GpuPage(QWidget):
             self.ctl.say(f"Impossible d'ouvrir : {e}", False)
 
 
+class MeasurePage(QWidget):
+    """Mesure des FPS d'un jeu, avant et après un réglage."""
+
+    def __init__(self, ctl):
+        super().__init__()
+        self.ctl = ctl
+        self.history = fps.History(DATA_DIR / "mesures.json")
+        self.exe = fps.presentmon_path(ASSETS.parent)
+        inner, lay = page_box()
+        lay.addWidget(section_title(
+            "Mesure",
+            "Pour savoir si un réglage fait vraiment gagner quelque chose. Mesure ton jeu, change un réglage, puis "
+            "mesure encore au même endroit du jeu. Jauge compare les deux. L'outil de mesure est PresentMon (Intel) : "
+            "il lit l'affichage de Windows, sans toucher au jeu, donc sans souci d'anti-triche."))
+
+        form = Card()
+        self.games = Select([])
+        self.games.setFixedWidth(340)
+        again = button("Actualiser", "secondary", "undo")
+        again.clicked.connect(self.load)
+        pick = QWidget()
+        pl = QHBoxLayout(pick)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.setSpacing(8)
+        pl.addWidget(self.games)
+        pl.addWidget(again)
+        form.add_row(Row("Jeu", "Lance ton jeu d'abord : il apparaît dans la liste.", pick))
+        self.duration = Segmented([("30", "30 s"), ("60", "60 s"), ("120", "2 min")], "60")
+        self.length = 60
+        self.duration.changed.connect(lambda k: setattr(self, "length", int(k)))
+        form.add_row(Row("Durée", "Plus c'est long, plus le résultat est fiable.", self.duration))
+        lay.addWidget(form)
+
+        row = QHBoxLayout()
+        self.go = button("Mesurer", "primary", "play")
+        self.go.clicked.connect(self.start)
+        row.addWidget(self.go)
+        self.progress = label("", "muted", wrap=True)
+        row.addWidget(self.progress, 1)
+        lay.addLayout(row)
+
+        self.result = Card()
+        self.result.hide()
+        lay.addWidget(self.result)
+        lay.addWidget(label("1 % low : la vitesse des images les plus lentes (le 1 % le plus lent). Plus il est proche "
+                            "du FPS moyen, plus le jeu est fluide. Un écart de quelques % entre deux mesures peut venir "
+                            "de la scène : mesure 2 ou 3 fois au même endroit avant de conclure.", "faint", wrap=True))
+        lay.addWidget(sub_title("Mesures précédentes"))
+        self.past = Card()
+        lay.addWidget(self.past)
+        lay.addStretch()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll(inner))
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self._fill_past()
+        if not self.exe and sys.platform == "win32":
+            self.go.setEnabled(False)
+            self.progress.setText("PresentMon est introuvable dans le dossier de Jauge : réinstalle Jauge.")
+
+    def load(self):
+        def done(apps):
+            if isinstance(apps, Exception):
+                apps = []
+            cur = self.games.currentData()
+            self.games.clear()
+            for a in apps:
+                self.games.addItem(f"{a['title']}  ·  {a['name']}.exe", a["name"])
+            if not apps:
+                self.games.addItem("Aucun jeu ouvert", None)
+            self.games.set_data(cur)
+        self.ctl.run(fps.windows_apps, done)
+
+    def start(self):
+        game = self.games.currentData()
+        if not game:
+            self.ctl.say("Lance ton jeu, puis clique sur « Actualiser » et choisis-le.", False)
+            return
+        if sys.platform == "win32" and not self.ctl.S.is_admin():
+            self.ctl.say("Il faut lancer Jauge en administrateur pour mesurer.", False)
+            return
+        seconds = self.length
+        delay = 10
+        self.go.setEnabled(False)
+        self.t0, self.delay, self.seconds = time.monotonic(), delay, seconds
+        self._tick()
+        self.timer.start(500)
+        active = [tid for tid, st in self.ctl.statuses.items() if st.get("on")]
+        out = DATA_DIR / "derniere-mesure.csv"
+
+        def work():
+            if self.exe:
+                fps.capture(self.exe, game, seconds, delay, out)
+            else:
+                fps.fake_capture(seconds, delay, out)
+            return fps.analyze(out)
+
+        def done(res):
+            self.timer.stop()
+            self.go.setEnabled(True)
+            self.progress.setText("")
+            if isinstance(res, Exception):
+                self.ctl.say(f"Mesure impossible : {res}", False)
+                return
+            item = self.history.add(game, res, active)
+            self._show(item)
+            self._fill_past()
+            self.ctl.notice.show_text(f"Mesure terminée : {res['avg']:.0f} FPS en moyenne.")
+        self.ctl.run(work, done)
+
+    def _tick(self):
+        left = self.delay - (time.monotonic() - self.t0)
+        if left > 0:
+            self.progress.setText(f"Retourne dans le jeu et joue normalement : la mesure commence dans {left:.0f} s.")
+        else:
+            rest = max(0, self.seconds + left)
+            self.progress.setText(f"Mesure en cours… encore {rest:.0f} s. Reste dans le jeu.")
+
+    def _show(self, item):
+        while self.result.box.count():
+            w = self.result.box.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        prev = self.history.previous(item)
+        names = {t.id: t.name for t in ALL}
+        cmp = fps.compare(prev, item, names) if prev else None
+        grid = QWidget()
+        gl = QHBoxLayout(grid)
+        gl.setContentsMargins(18, 14, 18, 14)
+        gl.setSpacing(36)
+        for key, title in (("avg", "FPS moyen"), ("low1", "1 % low"), ("low01", "0,1 % low")):
+            col = QVBoxLayout()
+            col.setSpacing(2)
+            col.addWidget(label(title, "faint"))
+            col.addWidget(label(f"{item[key]:.0f}", "stat"))
+            if cmp:
+                d = cmp[key]
+                tone = C.t1 if d > 0 else (C.accent if d < 0 else C.t3)
+                lb = label(f"{d:+.1f} % vs la mesure d'avant", "faint")
+                lb.setStyleSheet(f"color: {tone}; font-size: 12px;")
+                col.addWidget(lb)
+            gl.addLayout(col)
+        gl.addStretch()
+        self.result.add_row(grid)
+        info = f"{item['game']} · {item['frames']} images sur {item['seconds']} s · {item['date']}"
+        if cmp:
+            changes = ([f"activé : {n}" for n in cmp["turned_on"]] + [f"désactivé : {n}" for n in cmp["turned_off"]])
+            info += "\nEntre les deux mesures, " + ("; ".join(changes) if changes else
+                                                    "aucune optimisation de Jauge n'a changé.")
+        else:
+            info += "\nPremière mesure de ce jeu : change un réglage puis mesure à nouveau pour comparer."
+        w = QWidget()
+        wl = QVBoxLayout(w)
+        wl.setContentsMargins(18, 10, 18, 12)
+        wl.addWidget(label(info, "muted", wrap=True))
+        self.result.add_row(w)
+        self.result.show()
+
+    def _fill_past(self):
+        while self.past.box.count():
+            w = self.past.box.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        items = list(reversed(self.history.items))[:12]
+        if not items:
+            self.past.add_row(Row("Aucune mesure pour l'instant."))
+            return
+        for it in items:
+            text = f"{it['avg']:.0f} FPS · 1 % low {it['low1']:.0f} · 0,1 % low {it['low01']:.0f}"
+            self.past.add_row(Row(f"{it['game']}  ·  {it['date']}", "", label(text, "mono"), compact=True))
+
+
 class StartupPage(QWidget):
     def __init__(self, ctl):
         super().__init__()
@@ -667,11 +841,13 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.dash = DashboardPage(ctl)
         self.optim = OptimPage(ctl)
+        self.measure = MeasurePage(ctl)
         self.gpu = GpuPage(ctl)
         self.startup = StartupPage(ctl)
         self.net = NetworkPage(ctl)
         self.settings = SettingsPage(ctl, cfg)
         pages = [("Tableau de bord", "gauge", self.dash), ("Optimisations", "zap", self.optim),
+                 ("Mesure", "play", self.measure),
                  ("Carte graphique", "cpu", self.gpu), ("Démarrage", "power", self.startup),
                  ("Réseau", "wifi", self.net), ("Réglages", "sliders", self.settings)]
         self.group = QButtonGroup(self)
@@ -703,6 +879,8 @@ class MainWindow(QMainWindow):
             self.gpu.load()
         elif page is self.startup:
             self.startup.load()
+        elif page is self.measure:
+            self.measure.load()
 
     def start(self):
         self.ctl.refresh_all()

@@ -358,3 +358,142 @@ def restore_point(description):
 def open_target(target):
     """Ouvre une page des Paramètres (ms-settings:...) ou un programme."""
     os.startfile(target)
+
+
+# ---------- pilote NVIDIA : NVAPI (outil officiel de NVIDIA, licence MIT) ----------
+# Réglages du profil global du pilote, ceux de « Gérer les paramètres 3D > Paramètres globaux ».
+# Identifiants des fonctions : nvapi_interface.h ; structure : nvapi.h (github.com/NVIDIA/nvapi).
+_NV_IDS = {"Initialize": 0x0150E828, "CreateSession": 0x0694D52E, "DestroySession": 0xDAD9CFF8,
+           "LoadSettings": 0x375DBD6B, "SaveSettings": 0xFCBC7E14, "GetCurrentGlobalProfile": 0x617BFF9F,
+           "GetSetting": 0x73BF8338, "SetSetting": 0x577DD202, "DeleteProfileSetting": 0xE4A26362}
+NVAPI_SETTING_NOT_FOUND = -160
+NVAPI_INVALID_USER_PRIVILEGE = -137
+
+
+class NVDRS_SETTING(ctypes.Structure):
+    _pack_ = 4
+    _fields_ = [("version", ctypes.c_uint32), ("settingName", ctypes.c_uint16 * 2048),
+                ("settingId", ctypes.c_uint32), ("settingType", ctypes.c_int), ("settingLocation", ctypes.c_int),
+                ("isCurrentPredefined", ctypes.c_uint32), ("isPredefinedValid", ctypes.c_uint32),
+                ("predefined", ctypes.c_uint8 * 4100), ("current", ctypes.c_uint8 * 4100)]
+
+
+NVDRS_SETTING_VER = ctypes.sizeof(NVDRS_SETTING) | (1 << 16)
+_nv = {}
+
+
+def _nvfn(name, *argtypes):
+    if "qi" not in _nv:
+        dll = ctypes.WinDLL("nvapi64.dll")
+        qi = dll.nvapi_QueryInterface
+        qi.restype = ctypes.c_void_p
+        qi.argtypes = [ctypes.c_uint32]
+        _nv["qi"] = qi
+    ptr = _nv["qi"](_NV_IDS[name])
+    if not ptr:
+        raise OSError(f"NVAPI : fonction {name} absente de ce pilote")
+    return ctypes.CFUNCTYPE(ctypes.c_int, *argtypes)(ptr)
+
+
+def _nv_check(code, what):
+    if code == NVAPI_INVALID_USER_PRIVILEGE:
+        raise PermissionError("le pilote NVIDIA demande les droits administrateur")
+    if code != 0:
+        raise OSError(f"NVAPI {what} : code {code}")
+
+
+def nv_available():
+    """True si une carte NVIDIA et son pilote répondent."""
+    try:
+        if not _nv.get("init"):
+            _nv_check(_nvfn("Initialize")(), "Initialize")
+            _nv["init"] = True
+        return True
+    except Exception:
+        return False
+
+
+class _NvSession:
+    def __enter__(self):
+        if not nv_available():
+            raise OSError("pas de carte NVIDIA ou pilote absent")
+        self.h = ctypes.c_void_p()
+        _nv_check(_nvfn("CreateSession", ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(self.h)), "CreateSession")
+        _nv_check(_nvfn("LoadSettings", ctypes.c_void_p)(self.h), "LoadSettings")
+        self.p = ctypes.c_void_p()
+        _nv_check(_nvfn("GetCurrentGlobalProfile", ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(
+            self.h, ctypes.byref(self.p)), "GetCurrentGlobalProfile")
+        return self
+
+    def save(self):
+        _nv_check(_nvfn("SaveSettings", ctypes.c_void_p)(self.h), "SaveSettings")
+
+    def __exit__(self, *exc):
+        _nvfn("DestroySession", ctypes.c_void_p)(self.h)
+
+
+def nv_get(setting_id):
+    """{value, own} : valeur en vigueur dans le profil global, own=True si elle y est réglée (pas la valeur
+    par défaut du pilote). None si le pilote ne connaît pas ce réglage."""
+    with _NvSession() as s:
+        st = NVDRS_SETTING()
+        st.version = NVDRS_SETTING_VER
+        code = _nvfn("GetSetting", ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(NVDRS_SETTING))(
+            s.h, s.p, setting_id, ctypes.byref(st))
+        if code == NVAPI_SETTING_NOT_FOUND:
+            return None
+        _nv_check(code, "GetSetting")
+        value = int.from_bytes(bytes(st.current[:4]), "little")
+        return {"value": value, "own": st.settingLocation == 0}
+
+
+def nv_set(setting_id, value):
+    with _NvSession() as s:
+        st = NVDRS_SETTING()
+        st.version = NVDRS_SETTING_VER
+        st.settingId = setting_id
+        st.settingType = 0                         # NVDRS_DWORD_TYPE
+        ctypes.memmove(st.current, int(value).to_bytes(4, "little"), 4)
+        _nv_check(_nvfn("SetSetting", ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(NVDRS_SETTING))(
+            s.h, s.p, ctypes.byref(st)), "SetSetting")
+        s.save()
+
+
+def nv_delete(setting_id):
+    """Retire le réglage du profil global : le pilote reprend sa valeur par défaut."""
+    with _NvSession() as s:
+        code = _nvfn("DeleteProfileSetting", ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32)(s.h, s.p, setting_id)
+        if code != NVAPI_SETTING_NOT_FOUND:
+            _nv_check(code, "DeleteProfileSetting")
+        s.save()
+
+
+# ---------- matériel : mémoire vive et Resizable BAR (lecture seule) ----------
+def memory_modules():
+    """[{speed, configured, part, capacity}] : vitesse annoncée et vitesse réelle en MT/s de chaque barrette."""
+    code, out, _ = powershell("[Console]::OutputEncoding=[Text.Encoding]::UTF8;@(Get-CimInstance Win32_PhysicalMemory|"
+                              "%{@{speed=$_.Speed;configured=$_.ConfiguredClockSpeed;part=$_.PartNumber;"
+                              "capacity=$_.Capacity;type=$_.SMBIOSMemoryType}})|ConvertTo-Json -Compress", 30)
+    if code != 0 or not out:
+        return []
+    data = json.loads(out)
+    return [data] if isinstance(data, dict) else data
+
+
+def nvidia_bar():
+    """{bar1_mib, vram_mib} lus par nvidia-smi (livré avec le pilote NVIDIA), ou None."""
+    exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe"
+    if not exe.exists():
+        return None
+    r = subprocess.run([str(exe), "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True,
+                       text=True, timeout=20, creationflags=NO_WINDOW)
+    q = subprocess.run([str(exe), "-q", "-d", "MEMORY"], capture_output=True, text=True, timeout=20,
+                       creationflags=NO_WINDOW)
+    try:
+        vram = int(r.stdout.strip().splitlines()[0])
+        lines = q.stdout.splitlines()
+        i = next(n for n, line in enumerate(lines) if "BAR1 Memory Usage" in line)
+        bar1 = int(next(line for line in lines[i:i + 4] if "Total" in line).split(":")[1].split()[0])
+    except (ValueError, IndexError, StopIteration):
+        return None
+    return {"bar1_mib": bar1, "vram_mib": vram}

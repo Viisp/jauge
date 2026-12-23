@@ -195,3 +195,33 @@ def test_fps_analysis_and_compare(tmp_path):
     assert h.previous(b) is a
     c = fps.compare(a, b, {"windowed": "Fenêtre"})
     assert abs(c["avg"] - 10) < 0.01 and c["turned_on"] == ["Fenêtre"] and c["turned_off"] == []
+
+
+def test_nvidia_tweaks(tmp_path):
+    S, e = make(tmp_path)
+    cap = T["nv_fps_cap"]
+    ok, _ = e.set(cap, True)
+    assert ok and S.nv[cap.setting_id] == 162            # écran 165 Hz -> 162
+    ok, _ = e.set(cap, False)
+    assert ok and cap.setting_id not in S.nv             # retour à la valeur par défaut du pilote
+    S.nv[T["nv_low_latency"].setting_id] = 3
+    e.set(T["nv_low_latency"], True)
+    e.set(T["nv_low_latency"], False)
+    assert S.nv[T["nv_low_latency"].setting_id] == 3     # valeur d'avant remise
+    S.has_nv = False
+    assert not e.status(T["nv_power"])["ok"]
+
+
+def test_hardware_checks(tmp_path):
+    from jauge.core import hardware
+    S = Demo()
+    r = hardware.check_ram(S)
+    assert r["state"] == "warn" and "3200" in r["text"]
+    S.ram = [{"speed": 3200, "configured": 3200, "part": "CMK16GX4M2B3200C16", "type": 26}]
+    assert hardware.check_ram(S)["state"] == "ok"
+    assert hardware.check_rebar(S)["state"] == "warn"
+    S.bar = {"bar1_mib": 16384, "vram_mib": 12288}
+    assert hardware.check_rebar(S)["state"] == "ok"
+    S.bar = None
+    assert hardware.check_rebar(S)["state"] == "unknown"
+    assert hardware.rated_from_part("F5-6000J3038F16GX2-TZ5RK") == 6000

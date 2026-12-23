@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, Q
                                QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..config import ASSETS, DATA_DIR
-from ..core import fps, guides, network
+from ..core import fps, guides, hardware, network
 from ..core.tweaks import ALL, CATEGORIES
 from ..version import VERSION
 from . import icons
@@ -256,9 +256,16 @@ class DashboardPage(QWidget):
 
         lay.addWidget(sub_title("À regarder en premier",
                                 "Les optimisations utiles qui ne sont pas encore en place, les plus efficaces d'abord. "
-                                "Celles qui touchent à la sécurité ne sont jamais proposées ici."))
+                                "Celles qui touchent à la sécurité ou qui dépendent de ton écran (carte NVIDIA) ne "
+                                "sont jamais proposées ici."))
         self.todo = Card()
         lay.addWidget(self.todo)
+
+        lay.addWidget(sub_title("Matériel", "Deux points qui se règlent dans le BIOS. Jauge vérifie seulement, il ne "
+                                            "change rien."))
+        self.hw = Card()
+        self.hw.add_row(Row("Vérification…"))
+        lay.addWidget(self.hw)
 
         lay.addWidget(sub_title("Filet de sécurité",
                                 "Chaque réglage changé par Jauge garde sa valeur d'avant. Tu peux tout remettre d'un clic."))
@@ -302,6 +309,34 @@ class DashboardPage(QWidget):
             else:
                 self._set("screen", "?", "")
         self.ctl.run(lambda: (self.ctl.S.sysinfo(), self.ctl.S.displays()), done)
+        self.ctl.run(lambda: (hardware.check_ram(self.ctl.S), hardware.check_rebar(self.ctl.S)), self._hardware)
+
+    def _hardware(self, res):
+        while self.hw.box.count():
+            w = self.hw.box.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        if isinstance(res, Exception):
+            self.hw.add_row(Row(f"Vérification impossible : {res}"))
+            return
+        for (title, sources), r in zip(((("Vitesse de la mémoire vive (XMP / EXPO)"), hardware.SOURCES_RAM),
+                                        (("Resizable BAR"), hardware.SOURCES_BAR)), res):
+            w = QWidget()
+            wl = QVBoxLayout(w)
+            wl.setContentsMargins(18, 12, 18, 12)
+            wl.setSpacing(4)
+            top = QHBoxLayout()
+            top.addWidget(label(title, "h2"), 1)
+            val = label(r["value"], "mono")
+            val.setStyleSheet(f"color: {C.accent if r['state'] == 'warn' else C.t2};")
+            top.addWidget(val)
+            wl.addLayout(top)
+            wl.addWidget(label(r["text"], "muted", wrap=True))
+            links = QLabel(link_html(sources))
+            links.setOpenExternalLinks(True)
+            links.setStyleSheet("font-size: 12px;")
+            wl.addWidget(links)
+            self.hw.add_row(w)
 
     def _set(self, key, value, sub, warn=False):
         val, s = self.stats[key]
@@ -318,7 +353,7 @@ class DashboardPage(QWidget):
             w = self.todo.box.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        todo = sorted((t for t in usable if not st[t.id].get("on") and t.cat != "security"),
+        todo = sorted((t for t in usable if not st[t.id].get("on") and t.cat not in ("security", "nvidia")),
                       key=lambda t: IMPACT_ORDER[t.impact])
         if not todo:
             self.todo.add_row(Row("Tout ce que Jauge recommande est déjà en place."))
@@ -379,9 +414,10 @@ class GpuPage(QWidget):
         inner, self.lay = page_box()
         self.lay.addWidget(section_title(
             "Carte graphique",
-            "Ces réglages se trouvent dans le pilote ou dans le jeu. NVIDIA et AMD ne donnent pas de moyen officiel et "
-            "sûr pour qu'une autre app les change : Jauge t'explique quoi faire et ouvre le bon panneau, sans faire "
-            "semblant de l'avoir fait."))
+            "Les réglages du pilote NVIDIA (faible latence, limite de FPS, V-Sync, alimentation) se règlent dans la "
+            "page Optimisations, par l'outil officiel de NVIDIA. Restent ici ce qui se fait dans le jeu ou sur "
+            "l'écran, et le pilote AMD : AMD a aussi un outil officiel (ADLX), pas encore branché dans Jauge. Jauge "
+            "t'explique quoi faire et ouvre le bon panneau, sans faire semblant de l'avoir fait."))
         self.found = label("Recherche de la carte graphique…", "muted")
         self.lay.addWidget(self.found)
         self.apps_row = QHBoxLayout()

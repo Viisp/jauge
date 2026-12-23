@@ -1,7 +1,7 @@
-"""Conseils que Jauge ne peut pas appliquer lui-même, et réglages populaires volontairement écartés.
+"""Conseils que Jauge n'applique pas lui-même, et réglages populaires volontairement écartés.
 
-Les pilotes NVIDIA et AMD n'offrent pas de moyen officiel et sûr pour qu'une autre app change leurs réglages :
-Jauge explique quoi régler et ouvre le bon panneau, sans faire semblant de l'avoir fait.
+Le pilote NVIDIA se règle par NVAPI (page Optimisations). Restent ici ce qui se fait dans le jeu (Reflex), sur
+l'écran (G-SYNC), et le pilote AMD : AMD a aussi un outil officiel (ADLX), pas encore branché dans Jauge.
 """
 
 GPU_GUIDES = {
@@ -14,22 +14,14 @@ GPU_GUIDES = {
          "gains": ("Latence",), "impact": "Élevé", "proof": "Mesurable", "risk": "Faible",
          "downsides": "Seulement dans les jeux qui l'intègrent. Boost augmente un peu la consommation.",
          "sources": (("NVIDIA : présentation de Reflex", "https://www.nvidia.com/en-us/geforce/news/reflex-low-latency-platform/"),)},
-        {"name": "Mode faible latence (jeux sans Reflex)",
-         "where": "Panneau de configuration NVIDIA > Gérer les paramètres 3D (ou l'app NVIDIA > Graphiques)",
-         "what": "« Mode faible latence » sur Activé ou Ultra. Inutile dans un jeu qui a Reflex : Reflex prend le dessus.",
-         "benefit": "Limite le nombre d'images préparées à l'avance par le processeur : moins de latence quand la carte "
-                    "graphique est le facteur limitant.",
-         "gains": ("Latence",), "impact": "Variable", "proof": "Mesurable", "risk": "Faible",
-         "downsides": "Peut baisser un peu les FPS quand c'est le processeur qui limite.",
-         "sources": (("NVIDIA : référence des paramètres 3D", "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3D/Manage_3D_Settings_(reference).htm"),)},
-        {"name": "G-SYNC + V-Sync du pilote + limite de FPS",
-         "where": "Panneau NVIDIA > Configurer G-SYNC, puis Gérer les paramètres 3D",
-         "what": "G-SYNC activé, « Synchronisation verticale » sur Activé dans le pilote (désactivée dans le jeu), et "
-                 "une limite de FPS environ 3 images sous la fréquence de l'écran (ex. 141 pour 144 Hz).",
-         "benefit": "Les tests de latence de Blur Busters montrent que c'est la combinaison qui supprime la déchirure "
-                    "sans ajouter la latence du V-Sync classique. Reflex pose la limite tout seul.",
+        {"name": "Activer G-SYNC",
+         "where": "Menu de l'écran, puis panneau NVIDIA > Affichage > Configurer G-SYNC",
+         "what": "Activer G-SYNC (ou « compatible G-SYNC ») pour l'écran. Ensuite, dans Jauge : limite de FPS et "
+                 "V-Sync du pilote (page Optimisations, partie Carte NVIDIA).",
+         "benefit": "L'écran suit le rythme du jeu : plus de déchirure ni de saccades quand les FPS varient. C'est la "
+                    "base des réglages mesurés par Blur Busters.",
          "gains": ("Fluidité", "Latence"), "impact": "Élevé", "proof": "Mesurable", "risk": "Faible",
-         "downsides": "Il faut un écran G-SYNC ou « compatible G-SYNC ».",
+         "downsides": "Il faut un écran G-SYNC ou compatible G-SYNC. Ce réglage d'écran n'est pas exposé par NVAPI.",
          "sources": (("Blur Busters : réglages G-SYNC optimaux", "https://blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/14/"),)},
     ],
     "amd": [

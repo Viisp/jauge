@@ -19,6 +19,10 @@ class Demo:
         self.caps = {"supported": True, "enabled": False, "default": False}
         self.features = {"VirtualMachinePlatform": "Enabled"}
         self.folders = {"user": ["Discord.lnk"], "all": []}
+        self.nv = {}                        # réglages du profil global NVIDIA : {id: valeur}
+        self.has_nv = True
+        self.ram = [{"speed": 3200, "configured": 2133, "part": "CMK16GX4M2B3200C16", "capacity": 8589934592, "type": 26}] * 2
+        self.bar = {"bar1_mib": 256, "vram_mib": 12288}
         self.fail = set()                   # noms de fonctions qui doivent échouer (tests)
         self.ignore = set()                 # écritures acceptées mais sans effet (tests de vérification)
         key = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -118,6 +122,25 @@ class Demo:
 
     def open_target(self, target):
         pass
+
+    def nv_available(self):
+        return self.has_nv
+
+    def nv_get(self, sid):
+        return {"value": self.nv[sid], "own": True} if sid in self.nv else None
+
+    def nv_set(self, sid, value):
+        self._check("nv_set")
+        self.nv[sid] = value
+
+    def nv_delete(self, sid):
+        self.nv.pop(sid, None)
+
+    def memory_modules(self):
+        return [dict(m) for m in self.ram]
+
+    def nvidia_bar(self):
+        return dict(self.bar) if self.bar else None
 
     def restart(self):
         """Simule un redémarrage de Windows."""

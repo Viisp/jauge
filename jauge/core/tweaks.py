@@ -31,6 +31,9 @@ SRC = {
     "refresh": ("Microsoft : changer la fréquence de l'écran", "https://support.microsoft.com/en-us/help/4583945"),
     "bb_gsync": ("Blur Busters : réglages G-SYNC optimaux (tests de latence)", "https://blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/14/"),
     "mouse": ("Microsoft Learn : réglage SPI_SETMOUSE", "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow"),
+    "nvapi": ("NVIDIA : NVAPI, l'outil officiel pour régler le pilote", "https://github.com/NVIDIA/nvapi"),
+    "nv_ll": ("NVIDIA : mode faible latence (pilote 436.02)", "https://www.nvidia.com/en-us/geforce/news/gamescom-2019-game-ready-driver/"),
+    "nv_3d": ("NVIDIA : référence des paramètres 3D", "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3D/Manage_3D_Settings_(reference).htm"),
     "rawinput": ("Microsoft Learn : souris haute définition (Raw Input)", "https://learn.microsoft.com/en-us/windows/win32/dxtechart/taking-advantage-of-high-dpi-mouse-movement"),
 }
 
@@ -493,14 +496,141 @@ class VirtualMachinePlatform(Tweak):
         return bool(snap) and snap.endswith("Pending")
 
 
+# ======================================================================== Pilote NVIDIA (NVAPI)
+class NvTweak(Tweak):
+    """Un réglage du profil global du pilote NVIDIA (« Gérer les paramètres 3D > Paramètres globaux »)."""
+    cat = "nvidia"
+    admin = True
+    setting_id = 0
+    on_value = 0
+    default = 0            # valeur du pilote quand le réglage n'est pas défini
+
+    def check(self, S):
+        if not S.nv_available():
+            return "Pas de carte NVIDIA, ou son pilote ne répond pas."
+        return None
+
+    def read(self, S):
+        return S.nv_get(self.setting_id)
+
+    def value(self, snap):
+        return snap["value"] if snap else self.default
+
+    def target(self, S):
+        return self.on_value
+
+    def is_on(self, snap):
+        return self.value(snap) == self.on_value
+
+    def turn_on(self, S):
+        S.nv_set(self.setting_id, self.target(S))
+
+    def put_back(self, S, snap):
+        if snap is None or not snap["own"]:
+            S.nv_delete(self.setting_id)
+        else:
+            S.nv_set(self.setting_id, snap["value"])
+
+    def turn_off(self, S, snap):
+        S.nv_delete(self.setting_id)       # valeur par défaut du pilote
+
+    def note(self, S, snap):
+        return "" if snap and snap["own"] else "Valeur par défaut du pilote"
+
+
+class NvLowLatency(NvTweak):
+    id = "nv_low_latency"
+    name = "Mode faible latence"
+    short = "Le processeur prépare une seule image d'avance (réglage « Activé » de NVIDIA)."
+    how = ("Règle « Nombre maximal d'images pré-rendues » sur 1 dans le profil global du pilote NVIDIA, par l'outil "
+           "officiel NVAPI. C'est ce que fait « Mode faible latence : Activé » dans le panneau NVIDIA.")
+    benefit = ("Moins d'images en file d'attente, donc moins de délai entre ton clic et l'écran. NVIDIA indique que ça "
+               "aide surtout quand la carte graphique est à fond, autour de 60 à 100 FPS. Effet seulement dans les jeux "
+               "DirectX 9 et 11 ; les jeux avec Reflex font mieux et passent par-dessus.")
+    gains = ("Latence",)
+    impact, proof = "Variable", "Mesurable"
+    downsides = ("Peut baisser un peu les FPS quand c'est le processeur qui limite. Le mode « Ultra » n'est pas réglable "
+                 "ici : NVIDIA ne le documente pas dans NVAPI.")
+    sources = (SRC["nv_ll"], SRC["nvapi"])
+    setting_id, on_value, default = 0x007BA09E, 1, 0
+
+
+class NvFrameCap(NvTweak):
+    id = "nv_fps_cap"
+    name = "Limite de FPS sous la fréquence de l'écran"
+    short = "Plafonne les FPS 3 images sous les Hz de l'écran principal (ex. 141 pour 144 Hz)."
+    how = ("Règle « Fréquence d'images maximale » du profil global du pilote NVIDIA (NVAPI) sur la fréquence de l'écran "
+           "principal moins 3.")
+    benefit = ("Avec G-SYNC ou FreeSync, les tests de Blur Busters montrent qu'une limite juste sous la fréquence de "
+               "l'écran garde la synchronisation variable active et évite le surcroît de latence du V-Sync. La carte "
+               "graphique n'est plus à 100 %, ce qui rend aussi les temps d'image plus réguliers.")
+    gains = ("Latence", "Stabilité")
+    impact, proof = "Variable", "Mesurable"
+    downsides = ("Tu ne dépasseras plus cette limite : sans écran G-SYNC / FreeSync, des FPS plus hauts que la fréquence "
+                 "peuvent encore réduire un peu la latence en jeu compétitif. Un jeu avec Reflex pose sa propre limite.")
+    sources = (SRC["bb_gsync"], SRC["nv_3d"], SRC["nvapi"])
+    setting_id, default = 0x10835002, 0
+
+    def target(self, S):
+        screens = S.displays()
+        main = next((x for x in screens if x["primary"]), screens[0] if screens else None)
+        hz = main["max_hz"] if main else 60
+        return max(30, hz - 3)
+
+    def is_on(self, snap):
+        return self.value(snap) != 0
+
+    def note(self, S, snap):
+        v = self.value(snap)
+        return f"Limite actuelle : {v} FPS" if v else "Aucune limite"
+
+
+class NvVsync(NvTweak):
+    id = "nv_vsync"
+    name = "V-Sync du pilote (avec G-SYNC)"
+    short = "Synchronisation verticale forcée par le pilote, à utiliser seulement avec G-SYNC."
+    how = "Règle « Synchronisation verticale » sur « Activé » dans le profil global du pilote NVIDIA (NVAPI)."
+    benefit = ("Avec G-SYNC et une limite de FPS juste sous la fréquence, Blur Busters mesure que le V-Sync du pilote "
+               "supprime la déchirure d'image qui reste en haut de la plage, presque sans latence en plus. Penser à "
+               "couper le V-Sync dans le jeu.")
+    gains = ("Fluidité",)
+    impact, proof = "Variable", "Mesurable"
+    downsides = ("Sans écran G-SYNC ou « compatible G-SYNC », ce réglage AJOUTE de la latence : ne l'active pas dans ce "
+                 "cas.")
+    sources = (SRC["bb_gsync"], SRC["nvapi"])
+    risk = "Modéré"
+    setting_id, on_value, default = 0x00A879CF, 0x47814940, 0x60925292
+
+
+class NvPower(NvTweak):
+    id = "nv_power"
+    name = "Carte NVIDIA en performances maximales"
+    short = "La carte graphique garde ses fréquences hautes au lieu d'économiser."
+    how = ("Règle « Mode de gestion de l'alimentation » sur « Privilégier les performances maximales » dans le profil "
+           "global du pilote NVIDIA (NVAPI).")
+    benefit = ("Dans les jeux légers (jeux compétitifs très rapides), la carte peut baisser ses fréquences et créer des "
+               "variations de temps d'image. En performances maximales, elle reste prête. Dans un jeu exigeant, la carte "
+               "est déjà à fond : aucun effet.")
+    gains = ("Stabilité",)
+    impact, proof = "Faible", "Variable"
+    downsides = ("Consommation et chaleur plus élevées, même sur le bureau, car le réglage est global. Le régler pour un "
+                 "seul jeu dans le panneau NVIDIA est plus économe.")
+    sources = (SRC["nv_3d"], SRC["nvapi"])
+    setting_id, on_value, default = 0x1057EB71, 1, 5
+
+
 ALL = [MaxRefresh(), WindowedOptimizations(), WindowsVrr(), GpuScheduling(),
        GameMode(), PowerMode(), BackgroundRecording(), MousePrecision(),
+       NvLowLatency(), NvFrameCap(), NvVsync(), NvPower(),
        MemoryIntegrity(), VirtualMachinePlatform()]
 BY_ID = {t.id: t for t in ALL}
 
 CATEGORIES = [
     ("display", "Affichage", "Ce qui se passe entre le jeu et l'écran : fréquence, VRR, latence d'image."),
     ("windows", "Windows", "Réglages de Windows qui jouent sur la régularité et la réactivité."),
+    ("nvidia", "Carte NVIDIA",
+     "Réglages du pilote NVIDIA, pour tous les jeux, par l'outil officiel de NVIDIA (NVAPI). Un réglage fait pour un "
+     "seul jeu dans le panneau NVIDIA garde la priorité."),
     ("security", "Sécurité contre performances",
      "Protections de Windows qui coûtent des performances. À couper en connaissance de cause."),
 ]

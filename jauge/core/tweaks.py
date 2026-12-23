@@ -549,10 +549,21 @@ class NvLowLatency(NvTweak):
                "DirectX 9 et 11 ; les jeux avec Reflex font mieux et passent par-dessus.")
     gains = ("Latence",)
     impact, proof = "Variable", "Mesurable"
-    downsides = ("Peut baisser un peu les FPS quand c'est le processeur qui limite. Le mode « Ultra » n'est pas réglable "
-                 "ici : NVIDIA ne le documente pas dans NVAPI.")
+    downsides = ("Peut baisser un peu les FPS quand c'est le processeur qui limite. NVAPI ne documente pas le mode "
+                 "« Ultra » : Jauge ne sait pas le distinguer de « Activé ». Si le réglage a été fait dans le panneau "
+                 "NVIDIA, Jauge ne le coupe pas, pour ne pas perdre un éventuel « Ultra ».")
     sources = (SRC["nv_ll"], SRC["nvapi"])
     setting_id, on_value, default = 0x007BA09E, 1, 0
+    no_off = ("Ce réglage a été fait dans le panneau NVIDIA (« Activé » ou « Ultra », Jauge ne peut pas savoir "
+              "lequel) : change-le là-bas pour ne pas perdre un éventuel « Ultra ».")
+
+    def turn_off(self, S, snap):
+        return False          # seulement remettre la valeur d'avant quand c'est Jauge qui l'a posé
+
+    def note(self, S, snap):
+        if snap and snap["own"] and snap["value"] == 1:
+            return "Activé ou Ultra"
+        return super().note(S, snap)
 
 
 class NvFrameCap(NvTweak):
@@ -600,6 +611,16 @@ class NvVsync(NvTweak):
     sources = (SRC["bb_gsync"], SRC["nvapi"])
     risk = "Modéré"
     setting_id, on_value, default = 0x00A879CF, 0x47814940, 0x60925292
+    VRR_MODE = 0x1194F158          # « Enable G-SYNC globally » : 0 = coupé
+
+    def check(self, S):
+        why = super().check(S)
+        if why:
+            return why
+        vrr = S.nv_get(self.VRR_MODE)
+        if vrr and vrr["value"] == 0 and not self.is_on(self.read(S)):
+            return "G-SYNC est coupé dans le pilote : ici, le V-Sync du pilote ajouterait de la latence."
+        return None
 
 
 class NvPower(NvTweak):

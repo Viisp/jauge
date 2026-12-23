@@ -225,3 +225,20 @@ def test_hardware_checks(tmp_path):
     S.bar = None
     assert hardware.check_rebar(S)["state"] == "unknown"
     assert hardware.rated_from_part("F5-6000J3038F16GX2-TZ5RK") == 6000
+
+
+def test_nv_low_latency_set_outside_is_not_cut(tmp_path):
+    S, e = make(tmp_path)
+    t = T["nv_low_latency"]
+    S.nv[t.setting_id] = 1                       # « Activé » ou « Ultra » choisi dans le panneau NVIDIA
+    st = e.status(t)
+    assert st["on"] and st["note"] == "Activé ou Ultra"
+    ok, msg = e.set(t, False)
+    assert not ok and "panneau NVIDIA" in msg and S.nv[t.setting_id] == 1
+
+
+def test_nv_vsync_blocked_when_gsync_off(tmp_path):
+    S, e = make(tmp_path)
+    S.nv[T["nv_vsync"].VRR_MODE] = 0
+    st = e.status(T["nv_vsync"])
+    assert not st["ok"] and "G-SYNC" in st["reason"]

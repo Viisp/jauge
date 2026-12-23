@@ -283,9 +283,10 @@ def button(text, kind="secondary", icon_name=None, icon_color=None):
     """Bouton du thème. primary, secondary et danger sont en verre (GlassButton) ; les autres types
     (ghost, nav...) gardent leur style à plat."""
     if kind in ("primary", "secondary", "danger"):
-        from .glass import PAD, GlassButton
+        from .glass import GlassButton
         b = GlassButton(text, kind, {"text": C.t1, "ink": C.on_accent, "accent": C.accent})
-        b.setFixedHeight(36 + 2 * PAD)              # la marge sert au verre pour gonfler sans être rogné
+        b.pad, b._motion = 0, False                 # aligné au pixel près avec les cadres et les filets
+        b.setFixedHeight(36)
         if icon_name:
             b.setIcon(icons.icon(icon_name, C.on_accent if kind == "primary" else (icon_color or C.t2)))
             b.setIconSize(QSize(16, 16))

@@ -192,6 +192,9 @@ class PowerMode(Tweak):
             return False
         S.power_set(overlay=OVERLAY_NONE)
 
+    def note(self, S, snap):
+        return "Plan haute performance" if snap["scheme"] in (HIGH_PERF, ULTIMATE) else ""
+
     no_off = ("Un plan « Performances élevées » est actif sur ce PC, et ce n'est pas Jauge qui l'a choisi : "
               "change-le dans Paramètres > Système > Alimentation si tu le souhaites.")
 

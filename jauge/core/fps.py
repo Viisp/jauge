@@ -126,8 +126,10 @@ class History:
         except (OSError, ValueError):
             self.items = []
 
-    def add(self, game, result, active):
+    def add(self, game, result, active, title=""):
         item = {"date": datetime.now().strftime("%Y-%m-%d %H:%M"), "game": game, **result, "active": sorted(active)}
+        if title:
+            item["title"] = title
         self.items.append(item)
         self.items = self.items[-200:]
         tmp = self.path.with_suffix(".tmp")

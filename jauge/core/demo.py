@@ -117,6 +117,13 @@ class Demo:
     def startup_folder(self, scope):
         return list(self.folders.get(scope, []))
 
+    def startup_file(self, hive, name):
+        return name
+
+    def file_description(self, path):
+        return {"RtkAudUService64.exe": "Realtek HD Audio Universal Service",
+                "steam.exe": "Steam"}.get(str(path).split("\\")[-1], "")
+
     def restore_point(self, description):
         return True, "Point de restauration créé."
 

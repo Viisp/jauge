@@ -144,6 +144,7 @@ class GlassButton(QPushButton):
         super().__init__(text, parent)
         self.colors = {"text": "#ECECEC", "ink": "#141414", "accent": "#F2542D", **(colors or {})}
         self.kind = kind
+        self.pad = PAD                                          # 0 : bouton posé au pixel près, sans gonflement
         self.setObjectName("glass")                             # échappe aux styles « primary / secondary » de l'app
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
@@ -172,9 +173,9 @@ class GlassButton(QPushButton):
         fm = self.fontMetrics()
         icon = 16 if not self.icon().isNull() else 0
         if not self.text():
-            return QSize(36 + 2 * PAD, 36 + 2 * PAD)
+            return QSize(36 + 2 * self.pad, 36 + 2 * self.pad)
         w = fm.horizontalAdvance(self.text()) + 2 * 18 + (icon + 8 if icon else 0)
-        return QSize(w + 2 * PAD, 36 + 2 * PAD)
+        return QSize(w + 2 * self.pad, 36 + 2 * self.pad)
 
     def minimumSizeHint(self):
         return self.sizeHint()
@@ -289,7 +290,7 @@ class GlassButton(QPushButton):
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         if not self.isEnabled():
             p.setOpacity(0.45)
-        r = QRectF(self.rect()).adjusted(PAD, PAD, -PAD, -PAD)
+        r = QRectF(self.rect()).adjusted(self.pad, self.pad, -self.pad, -self.pad)
         w, h = r.width(), r.height()
         radius = self.property("radius") or 5                     # coins presque droits (règle anti-IA de Tom)
 
@@ -350,8 +351,10 @@ class GlassButton(QPushButton):
 
         # anneau de focus au clavier
         if self.hasFocus() and self._kbd_focus:
-            p.setPen(QPen(QColor(255, 255, 255, 178), 2))
+            p.setPen(QPen(QColor(20, 20, 20, 200) if self.kind == "primary" and not self.pad
+                          else QColor(255, 255, 255, 178), 2))
             p.setBrush(Qt.NoBrush)
             ring = QPainterPath()
-            ring.addRoundedRect(r.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
+            d = 2 if self.pad else -2                            # sans marge, l'anneau passe à l'intérieur
+            ring.addRoundedRect(r.adjusted(-d, -d, d, d), radius + d, radius + d)
             p.drawPath(ring)

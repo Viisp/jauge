@@ -34,16 +34,16 @@ def check_ram(S):
     rated = max((rated_from_part(m.get("part")) or 0) for m in mods) or None
     value = f"{configured} MT/s" + (f" ({kind})" if kind else "")
     if rated and configured < rated - 100:
-        return {"state": "warn", "value": value,
+        return {"state": "warn", "value": value, "speed": configured, "rated": rated,
                 "text": f"Tes barrettes sont vendues pour {rated} MT/s mais tournent à {configured} MT/s : le profil "
                         "XMP (Intel) ou EXPO (AMD) est sans doute désactivé. Active-le dans le BIOS (une seule option, "
                         "souvent sur la première page). Une mémoire plus rapide améliore surtout les 1 % low dans les "
                         "jeux limités par le processeur."}
     if not rated and kind in BASE and configured <= BASE[kind]:
-        return {"state": "warn", "value": value,
+        return {"state": "warn", "value": value, "speed": configured,
                 "text": f"{configured} MT/s est la vitesse de base de la {kind}. Si tes barrettes sont vendues plus "
                         "rapides (regarde l'étiquette ou la facture), active XMP / EXPO dans le BIOS."}
-    return {"state": "ok", "value": value,
+    return {"state": "ok", "value": value, "speed": configured,
             "text": "La mémoire tourne à sa vitesse prévue." if rated else
                     "La mémoire tourne au-dessus de la vitesse de base : un profil XMP / EXPO semble actif."}
 

@@ -16,7 +16,9 @@ import urllib.request
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QMessageBox, QProgressDialog
+from PySide6.QtWidgets import QProgressDialog
+
+from .ui.dialogs import ask, tell
 
 OWNER = "Viisp"
 API = "https://api.github.com/repos/{owner}/{repo}/releases/latest"
@@ -183,23 +185,16 @@ class Updater(QObject):
     # --- mode « demander » ---
     def _ask(self, info):
         self.asking = True
-        box = QMessageBox(self.parent_window())
-        box.setWindowTitle(self.app_name)
-        box.setIcon(QMessageBox.Question)
-        box.setText(f"Une nouvelle version de {self.app_name} est disponible ({info['version']}).\n\nMettre à jour ?")
-        box.setInformativeText(f"{self.app_name} va se fermer quelques secondes puis se rouvrir tout seul.")
-        yes = box.addButton("Mettre à jour", QMessageBox.AcceptRole)
-        box.addButton("Plus tard", QMessageBox.RejectRole)
-        box.setDefaultButton(yes)
-        box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
-        box.exec()
+        choice = ask(self.parent_window(), f"{self.app_name} {info['version']} est disponible",
+                     f"{self.app_name} va se fermer quelques secondes puis se rouvrir tout seul.",
+                     (("no", "Plus tard", "secondary"), ("go", "Mettre à jour", "primary")))
         self.asking = False
-        if box.clickedButton() is not yes:
+        if choice != "go":
             self.declined = info["version"]
             return
         if self.busy():
-            QMessageBox.information(self.parent_window(), self.app_name,
-                                    f"{self.app_name} est occupé. La mise à jour se fera dès qu'il aura fini.")
+            tell(self.parent_window(), "Pas tout de suite",
+                 f"{self.app_name} est occupé. La mise à jour se fera dès qu'il aura fini.")
         self._download(info, silent=False)
 
     # --- téléchargement puis installation ---
@@ -236,8 +231,8 @@ class Updater(QObject):
         self._close_dialog()
         self.log(f"mise à jour : échec du téléchargement ({why})")
         if not self.silent and not self._cancel:
-            QMessageBox.warning(self.parent_window(), self.app_name,
-                                "La mise à jour n'a pas pu être téléchargée. Elle sera reproposée plus tard.")
+            tell(self.parent_window(), "Mise à jour impossible",
+                 "La mise à jour n'a pas pu être téléchargée. Elle sera reproposée plus tard.")
 
     def _on_ready(self, info, path):
         self._close_dialog()

@@ -338,6 +338,34 @@ def startup_folder(scope):
         return []
 
 
+def startup_file(hive, name):
+    """Chemin d'un élément du dossier Démarrage (utilisateur ou commun)."""
+    base = os.environ.get("APPDATA" if hive == "HKCU" else "PROGRAMDATA", "")
+    return str(Path(base) / "Microsoft\\Windows\\Start Menu\\Programs\\Startup" / name)
+
+
+def file_description(path):
+    """Nom lisible d'un programme (« Description du fichier » dans ses propriétés), ou ''."""
+    try:
+        ver = ctypes.WinDLL("version")
+        size = ver.GetFileVersionInfoSizeW(str(path), None)
+        if not size:
+            return ""
+        buf = ctypes.create_string_buffer(size)
+        if not ver.GetFileVersionInfoW(str(path), 0, size, buf):
+            return ""
+        ptr, n = ctypes.c_void_p(), wintypes.UINT()
+        if not ver.VerQueryValueW(buf, "\\VarFileInfo\\Translation", ctypes.byref(ptr), ctypes.byref(n)) or n.value < 4:
+            return ""
+        lang, page = ctypes.cast(ptr, ctypes.POINTER(wintypes.WORD * 2)).contents
+        key = f"\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription"
+        if not ver.VerQueryValueW(buf, key, ctypes.byref(ptr), ctypes.byref(n)) or not n.value:
+            return ""
+        return ctypes.wstring_at(ptr.value).strip()
+    except (OSError, ValueError):
+        return ""
+
+
 # ---------- point de restauration ----------
 def restore_point(description):
     """Crée un point de restauration et vérifie qu'il existe vraiment (Windows en refuse un par 24 h)."""
